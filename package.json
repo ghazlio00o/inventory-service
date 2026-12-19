@@ -1,0 +1,53 @@
+{
+  "name": "msoa-inventory-service",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Independent Inventory REST microservice for MSOA E-Commerce",
+  "main": "dist/src/server.js",
+  "scripts": {
+    "dev": "prisma generate && tsx watch src/server.ts",
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "start": "node dist/src/server.js",
+    "prisma:generate": "prisma generate",
+    "migrate:dev": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
+    "seed": "prisma generate && tsx prisma/seed.ts",
+    "test": "jest --runInBand tests/validators.test.ts tests/http.test.ts tests/integration-database.test.ts tests/inventory.service.test.ts",
+    "test:integration": "prisma generate && cross-env RUN_DB_INTEGRATION=true jest --runInBand tests/inventory.test.ts",
+    "test:watch": "jest --watch"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "cors": "2.8.5",
+    "dotenv": "16.6.1",
+    "express": "5.1.0",
+    "pg": "8.16.3",
+    "swagger-ui-express": "5.0.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/cors": "2.8.19",
+    "@types/express": "5.0.3",
+    "@types/jest": "30.0.0",
+    "@types/node": "22.18.12",
+    "@types/supertest": "6.0.3",
+    "@types/swagger-ui-express": "4.1.8",
+    "cross-env": "7.0.3",
+    "jest": "30.2.0",
+    "prisma": "7.10.1",
+    "supertest": "7.1.4",
+    "ts-jest": "29.4.5",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "@prisma/config@7.10.1": {
+      "effect": "3.22.1"
+    },
+    "cross-spawn": "7.1.1",
+    "glob": "14.0.6",
+    "test-exclude": "8.0.0",
+    "minimatch": "11.0.13"
+  }
+}

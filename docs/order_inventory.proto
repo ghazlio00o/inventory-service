@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package inventory.order.v1;
+
+// Proposed contract for review by Inventory and Order.
+service OrderInventory {
+  rpc CheckAvailability(CheckAvailabilityRequest) returns (CheckAvailabilityResponse);
+  rpc ReserveStock(ReserveStockRequest) returns (ReserveStockResponse);
+  rpc ConfirmReservation(ConfirmReservationRequest) returns (ConfirmReservationResponse);
+  rpc ReleaseReservation(ReleaseReservationRequest) returns (ReleaseReservationResponse);
+}
+
+message StockItem {
+  // Positive shared product identifier.
+  int32 product_id = 1;
+  // Positive whole units. Duplicate products are summed.
+  int32 quantity = 2;
+}
+
+message CheckAvailabilityRequest {
+  repeated StockItem items = 1;
+}
+
+message CheckAvailabilityResponse {
+  bool available = 1;
+}
+
+message ReserveStockRequest {
+  // Required business identifier, stable across retries.
+  string order_id = 1;
+  repeated StockItem items = 2;
+}
+
+message ReserveStockResponse {
+  // Current state at the time of the operation, including on replay.
+  ReservationState state = 1;
+}
+
+message ConfirmReservationRequest {
+  string order_id = 1;
+}
+
+message ConfirmReservationResponse {
+  ReservationState state = 1;
+}
+
+message ReleaseReservationRequest {
+  string order_id = 1;
+}
+
+message ReleaseReservationResponse {
+  ReservationState state = 1;
+}
+
+enum ReservationState {
+  RESERVATION_STATE_UNSPECIFIED = 0;
+  RESERVATION_STATE_RESERVED = 1;
+  RESERVATION_STATE_CONFIRMED = 2;
+  RESERVATION_STATE_RELEASED = 3;
+}

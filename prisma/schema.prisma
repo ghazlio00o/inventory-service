@@ -1,0 +1,86 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ReservationStatus {
+  RESERVED
+  RELEASED
+}
+
+enum StockMovementType {
+  RESERVED
+  RELEASED
+  SEED
+}
+
+model Inventory {
+  id               String          @id @default(uuid()) @db.Uuid
+  productId        Int             @unique @map("product_id")
+  quantity         Int
+  reservedQuantity Int             @default(0) @map("reserved_quantity")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+  movements        StockMovement[]
+
+  @@map("inventory")
+}
+
+model Reservation {
+  id        String            @id @default(uuid()) @db.Uuid
+  orderId   String?           @unique @map("order_id")
+  status    ReservationStatus @default(RESERVED)
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+  items     ReservationItem[]
+  movements StockMovement[]
+
+  @@index([status, createdAt])
+  @@map("reservation")
+}
+
+model ReservationItem {
+  id            String      @id @default(uuid()) @db.Uuid
+  reservationId String      @map("reservation_id") @db.Uuid
+  productId     Int         @map("product_id")
+  quantity      Int
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+
+  @@unique([reservationId, productId])
+  @@index([productId])
+  @@map("reservation_item")
+}
+
+model StockMovement {
+  id            String            @id @default(uuid()) @db.Uuid
+  productId     Int               @map("product_id")
+  reservationId String?           @map("reservation_id") @db.Uuid
+  type          StockMovementType
+  quantity      Int
+  createdAt     DateTime          @default(now()) @map("created_at")
+  inventory     Inventory         @relation(fields: [productId], references: [productId], onDelete: Restrict)
+  reservation   Reservation?      @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@index([reservationId])
+  @@map("stock_movement")
+}
+model Outbox {
+  eventId          String    @id @default(dbgenerated("gen_random_uuid()")) @map("event_id") @db.Uuid
+  aggregateId      Int       @map("aggregate_id")
+  aggregateVersion Int       @map("aggregate_version")
+  eventType        String    @map("event_type")
+  schemaVersion    Int       @default(1) @map("schema_version")
+  payload          Json
+  occurredAt       DateTime  @default(dbgenerated("clock_timestamp()")) @map("occurred_at") @db.Timestamptz(3)
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(3)
+  attempts         Int       @default(0)
+  @@unique([aggregateId, aggregateVersion])
+  @@map("inventory_outbox")
+}
