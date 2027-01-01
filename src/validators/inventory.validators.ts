@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const productIdParamSchema = z.object({
-  productId: z.coerce.number().int().positive()
+  productId: z.coerce.number().int().positive().max(2147483647)
 });
 
 const itemSchema = z.object({

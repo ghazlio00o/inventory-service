@@ -1,6 +1,6 @@
 """Runtime has no dependency on the command database or owner credentials."""
 import os,sys,json,datetime as dt,hashlib,uuid,signal,threading,re,hmac
-from ports import DB_PORT, BROKER, port
+from ports import DB_HOST, CONTAINER, DB_PORT, BROKER, port
 import psycopg
 from confluent_kafka import Consumer,KafkaException
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
@@ -11,7 +11,7 @@ def check(ok):
 def connect():
     cfg=json.loads(os.environ['READ_CONFIG'])
     check(cfg['db']=='inventory_dashboard_history' or re.fullmatch('inventory_dashboard_[a-f0-9]{12}(?:_rebuild)?',cfg['db']))
-    db=psycopg.connect(host='127.0.0.1',port=DB_PORT,dbname=cfg['db'],user=cfg['user'],
+    db=psycopg.connect(host=DB_HOST,port=DB_PORT,dbname=cfg['db'],user=cfg['user'],
         password=cfg['password'],connect_timeout=3,options='-c statement_timeout=5000',autocommit=True)
     check(db.execute('select current_database(),current_user').fetchone()==(cfg['db'],cfg['user']))
     return db
@@ -122,7 +122,7 @@ if __name__=='__main__':
         run()
     else:
         check(len(os.environ['READ_TOKEN'])>=32)
-        server=ThreadingHTTPServer(('127.0.0.1',port('READ_PORT',58114)),API)
+        server=ThreadingHTTPServer(('0.0.0.0' if CONTAINER else '127.0.0.1',port('READ_PORT',58114)),API)
         server.limit=int(os.getenv('LOW_STOCK_THRESHOLD','10'))
         check(server.limit>=0)
         print(server.server_port,flush=True)

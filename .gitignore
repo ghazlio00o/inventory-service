@@ -16,3 +16,12 @@ __pycache__/
 *.backup
 
 .private/
+*.dpapi
+*.pem
+*.key
+*.pfx
+*.p12
+*.crt
+*.zip
+*.bak
+*.tmp

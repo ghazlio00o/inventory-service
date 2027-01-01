@@ -21,9 +21,37 @@ export function createApp(service = new InventoryService(prisma)) {
 
   app.get("/health", (_req, res) => res.status(200).json({ status: "ok", service: "inventory" }));
   app.get("/health/ready", async (_req, res) => {
-    await prisma.$queryRaw`SELECT 1`;
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+    } catch {
+      res.status(503).json({ status: "unavailable", service: "inventory" });
+      return;
+    }
     res.status(200).json({ status: "ready", service: "inventory" });
   });
+  const readPort = env.INVENTORY_DASHBOARD_PORT;
+  if (readPort !== undefined) {
+    if (readPort === env.PORT) throw new Error("Dashboard and writer ports must differ.");
+    const readHost = env.INVENTORY_DOCKER === "1" ? "dashboard" : "127.0.0.1";
+    app.get("/api/dashboard/inventory", async (req, res) => {
+      res.set("Cache-Control", "no-store");
+      const timeout = AbortSignal.timeout(8000);
+      const queryStart = req.originalUrl.indexOf("?");
+      const query = queryStart < 0 ? "" : req.originalUrl.slice(queryStart);
+      try {
+        const upstream = await fetch(`http://${readHost}:${readPort}/api/dashboard/inventory${query}`, {
+          headers: req.headers.authorization ? { Authorization: req.headers.authorization } : {},
+          redirect: "error",
+          signal: timeout
+        });
+        const data = await upstream.json();
+        res.status(upstream.status).json(data);
+      } catch {
+        res.status(timeout.aborted ? 504 : 503).json({ error: "projection unavailable" });
+      }
+    });
+  }
+
   app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
   app.use("/api/inventory", createInventoryRouter(service));
   app.use(notFoundHandler);

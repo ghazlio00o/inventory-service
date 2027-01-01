@@ -3,8 +3,8 @@ import os,sys,runpy,json
 mode=sys.argv[1]
 if mode not in ['writer','api','consumer','outbox']:raise SystemExit(2)
 os.environ.pop('LAB8_PASSWORD',None)
-from ports import DB_PORT, KAFKA_PORT
-cfg=json.loads((Path('.private')/mode).read_text())
+from ports import DB_PORT, KAFKA_PORT, CONTAINER
+cfg=json.loads((Path('/run/role/config') if CONTAINER else Path('.private')/mode).read_text())
 for key, value, default in [('LAB8_DB_PORT',DB_PORT,'58432'), ('LAB8_KAFKA_PORT',KAFKA_PORT,'59092')]:
     if key in os.environ and str(value)!=cfg.get(key, default):
         raise ValueError('Port differs from provisioned installation')

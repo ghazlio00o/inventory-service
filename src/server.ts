@@ -2,7 +2,7 @@ import { createApp } from "./app";
 import { env } from "./config/env";
 import { prisma } from "./config/database";
 
-const server = createApp().listen(env.PORT, "127.0.0.1", () => {
+const server = createApp().listen(env.PORT, env.INVENTORY_DOCKER === "1" ? "0.0.0.0" : "127.0.0.1", () => {
   console.log(`Inventory Service listening on http://localhost:${env.PORT}`);
 });
 

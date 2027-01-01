@@ -10,4 +10,6 @@ DB_PORT = port('LAB8_DB_PORT', 58432)
 KAFKA_PORT = port('LAB8_KAFKA_PORT', 59092)
 if DB_PORT == KAFKA_PORT:
     raise ValueError('Database and broker ports must differ')
-BROKER = f'127.0.0.1:{KAFKA_PORT}'
+CONTAINER = os.getenv('INVENTORY_DOCKER') == '1'
+DB_HOST = 'db' if CONTAINER else '127.0.0.1'
+BROKER = f'kafka:{KAFKA_PORT}' if CONTAINER else f'127.0.0.1:{KAFKA_PORT}'

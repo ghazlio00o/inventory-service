@@ -1,0 +1,207 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: owner}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 8Mi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: history}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: events}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 2Gi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: writer}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 8Mi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: outbox}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 8Mi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: consumer}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 8Mi}}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: api}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: standard
+  resources: {requests: {storage: 8Mi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: db}
+spec:
+  selector: {app: db}
+  ports: [{name: tcp, port: 5432, targetPort: 5432}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: kafka}
+spec:
+  publishNotReadyAddresses: true
+  selector: {app: kafka}
+  ports:
+    - {name: broker, port: 9092, targetPort: 9092}
+    - {name: controller, port: 9093, targetPort: 9093}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: inventory-service}
+spec:
+  selector: {app: inventory-service}
+  ports: [{name: http, port: 8083, targetPort: 8083}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: dashboard}
+spec:
+  selector: {app: dashboard}
+  ports: [{name: http, port: 58114, targetPort: 58114}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: grpc}
+spec:
+  selector: {app: grpc}
+  ports: [{name: grpc, port: 50051, targetPort: 50051}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: gateway}
+spec:
+  selector: {app: gateway}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: db}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: db}}
+  serviceName: db
+  template:
+    metadata:
+      labels: {app: db}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      initContainers:
+        - name: owner-key
+          image: inventory-local/python:1
+          imagePullPolicy: Never
+          command: [python, containers/keys.py]
+          securityContext: {runAsUser: 0, allowPrivilegeEscalation: false}
+          volumeMounts: [{name: owner, mountPath: /owner}]
+      containers:
+        - name: db
+          image: inventory-local/postgres:17.12
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: {cpu: 20m, memory: 96Mi}
+            limits: {memory: 384Mi}
+          ports: [{containerPort: 5432}]
+          env:
+            - {name: POSTGRES_USER, value: "lab8_owner"}
+            - {name: POSTGRES_DB, value: "lab8_history"}
+            - {name: POSTGRES_PASSWORD_FILE, value: "/owner/password"}
+            - {name: PGDATA, value: "/var/lib/postgresql/data/pgdata"}
+          readinessProbe:
+            exec: {command: [pg_isready, -h, "127.0.0.1", -U, lab8_owner, -d, lab8_history]}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 3
+          volumeMounts:
+            - {name: history, mountPath: /var/lib/postgresql/data}
+            - {name: owner, mountPath: /owner, readOnly: true}
+      volumes:
+        - {name: history, persistentVolumeClaim: {claimName: history}}
+        - {name: owner, persistentVolumeClaim: {claimName: owner}}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: kafka}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: kafka}}
+  serviceName: kafka
+  template:
+    metadata:
+      labels: {app: kafka}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      initContainers:
+        - name: data-owner
+          image: inventory-local/python:1
+          imagePullPolicy: Never
+          command: ["python", "-c", "import os; os.chown('/events',1000,1000)"]
+          securityContext: {runAsUser: 0, allowPrivilegeEscalation: false}
+          volumeMounts: [{name: events, mountPath: /events}]
+      containers:
+        - name: kafka
+          image: inventory-local/kafka:4.4.0
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: {cpu: 20m, memory: 384Mi}
+            limits: {memory: 1024Mi}
+          ports: [{containerPort: 9092}]
+          env:
+            - {name: CLUSTER_ID, value: "ZXSh9dQwSPqwP54EEZ8EpA"}
+            - {name: KAFKA_NODE_ID, value: "1"}
+            - {name: KAFKA_PROCESS_ROLES, value: "broker,controller"}
+            - {name: KAFKA_LISTENERS, value: "INTERNAL://:9092,CONTROLLER://:9093"}
+            - {name: KAFKA_ADVERTISED_LISTENERS, value: "INTERNAL://kafka:9092"}
+            - {name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP, value: "INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT"}
+            - {name: KAFKA_INTER_BROKER_LISTENER_NAME, value: "INTERNAL"}
+            - {name: KAFKA_CONTROLLER_LISTENER_NAMES, value: "CONTROLLER"}
+            - {name: KAFKA_CONTROLLER_QUORUM_VOTERS, value: "1@kafka:9093"}
+            - {name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR, value: "1"}
+            - {name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR, value: "1"}
+            - {name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR, value: "1"}
+            - {name: KAFKA_TRANSACTION_STATE_LOG_NUM_PARTITIONS, value: "1"}
+            - {name: KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS, value: "1"}
+            - {name: KAFKA_AUTO_CREATE_TOPICS_ENABLE, value: "false"}
+            - {name: KAFKA_LOG_DIRS, value: "/var/lib/kafka/data"}
+            - {name: KAFKA_HEAP_OPTS, value: "-Xms256m -Xmx512m"}
+          readinessProbe:
+            tcpSocket: {port: 9092}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 3
+          volumeMounts:
+            - {name: events, mountPath: /var/lib/kafka/data}
+      volumes:
+        - {name: events, persistentVolumeClaim: {claimName: events}}
