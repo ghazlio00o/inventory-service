@@ -3,7 +3,7 @@ import signal, threading, datetime, json, os, sys, psycopg
 from confluent_kafka import Producer
 def require(ok):
     if not ok: raise ValueError("Invalid Inventory publisher configuration")
-from ports import BROKER, DB_PORT
+from ports import DB_HOST, CONTAINER, BROKER, DB_PORT
 from contextlib import ExitStack
 TOPIC="inventory.events.v1.history"
 stop=threading.Event()
@@ -28,7 +28,7 @@ def backoff(errors):
     return min(30,2**min(errors,5))
 
 def history_session():
-    db=psycopg.connect(host='127.0.0.1',port=DB_PORT,dbname='lab8_history',user='lab8_outbox',password=os.environ['PUBLISH_PASSWORD'],autocommit=True,connect_timeout=4)
+    db=psycopg.connect(host=DB_HOST,port=DB_PORT,dbname='lab8_history',user='lab8_outbox',password=os.environ['PUBLISH_PASSWORD'],autocommit=True,connect_timeout=4)
     require(db.execute("select current_database(),current_user").fetchone()==('lab8_history','lab8_outbox'))
     return db
 

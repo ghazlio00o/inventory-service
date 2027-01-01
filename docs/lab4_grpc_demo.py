@@ -15,7 +15,10 @@ from google.protobuf import descriptor_pb2, descriptor_pool, message_factory
 value = os.getenv("GRPC_PORT", "50051")
 if not re.fullmatch("[1-9][0-9]{0,4}", value) or int(value)>65535:
     raise ValueError("Invalid GRPC_PORT")
-GRPC_BIND_ADDRESS = GRPC_PROBE_TARGET = f"127.0.0.1:{value}"
+container = os.getenv("INVENTORY_DOCKER") == "1"
+GRPC_PROBE_TARGET = f"127.0.0.1:{value}"
+GRPC_BIND_ADDRESS = f"0.0.0.0:{value}" if container else GRPC_PROBE_TARGET
+WRITER_HOST = "inventory-service" if container else "127.0.0.1"
 
 SERVICE = "inventory.order.v1.OrderInventory"
 METHOD = f"/{SERVICE}/CheckAvailability"
@@ -61,7 +64,7 @@ def check_availability(request, context, inventory_port):
 
     items = [{"productId": item.product_id, "quantity": item.quantity} for item in request.items]
     upstream = Request(
-        f"http://127.0.0.1:{inventory_port}/api/inventory/check",
+        f"http://{WRITER_HOST}:{inventory_port}/api/inventory/check",
         data=json.dumps({"items": items}).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="POST",

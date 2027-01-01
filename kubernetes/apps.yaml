@@ -1,0 +1,268 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: inventory-service}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: inventory-service}}
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels: {app: inventory-service}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      containers:
+        - name: inventory-service
+          image: inventory-local/writer:1
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 1000
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 40Mi}
+            limits: {memory: 320Mi}
+          ports: [{containerPort: 8083}]
+          env:
+            - {name: INVENTORY_DOCKER, value: "1"}
+            - {name: PORT, value: "8083"}
+            - {name: INVENTORY_DASHBOARD_PORT, value: "58114"}
+          readinessProbe:
+            httpGet: {port: 8083, path: /health/ready}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {port: 8083, path: /health}
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 4
+            failureThreshold: 4
+          volumeMounts:
+            - {name: writer, mountPath: /run/role, readOnly: true}
+      volumes:
+        - {name: writer, persistentVolumeClaim: {claimName: writer}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: dashboard}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: dashboard}}
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels: {app: dashboard}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      containers:
+        - name: dashboard
+          image: inventory-local/python:1
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 1000
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 40Mi}
+            limits: {memory: 160Mi}
+          command: ["python","dashboard/start.py","api"]
+          ports: [{containerPort: 58114}]
+          env:
+            - {name: INVENTORY_DOCKER, value: "1"}
+            - {name: LAB8_DB_PORT, value: "5432"}
+            - {name: LAB8_KAFKA_PORT, value: "9092"}
+          readinessProbe:
+            tcpSocket: {port: 58114}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 3
+          volumeMounts:
+            - {name: api, mountPath: /run/role, readOnly: true}
+      volumes:
+        - {name: api, persistentVolumeClaim: {claimName: api}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: publisher}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: publisher}}
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels: {app: publisher}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      containers:
+        - name: publisher
+          image: inventory-local/python:1
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 1000
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 40Mi}
+            limits: {memory: 160Mi}
+          command: ["python","dashboard/start.py","outbox"]
+          env:
+            - {name: INVENTORY_DOCKER, value: "1"}
+            - {name: LAB8_DB_PORT, value: "5432"}
+            - {name: LAB8_KAFKA_PORT, value: "9092"}
+          volumeMounts:
+            - {name: outbox, mountPath: /run/role, readOnly: true}
+      volumes:
+        - {name: outbox, persistentVolumeClaim: {claimName: outbox}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: consumer}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: consumer}}
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels: {app: consumer}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      containers:
+        - name: consumer
+          image: inventory-local/python:1
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 1000
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 40Mi}
+            limits: {memory: 160Mi}
+          command: ["python","dashboard/start.py","consumer"]
+          env:
+            - {name: INVENTORY_DOCKER, value: "1"}
+            - {name: LAB8_DB_PORT, value: "5432"}
+            - {name: LAB8_KAFKA_PORT, value: "9092"}
+          volumeMounts:
+            - {name: consumer, mountPath: /run/role, readOnly: true}
+      volumes:
+        - {name: consumer, persistentVolumeClaim: {claimName: consumer}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: grpc}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: grpc}}
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels: {app: grpc}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      containers:
+        - name: grpc
+          image: inventory-local/python:1
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 1000
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 40Mi}
+            limits: {memory: 160Mi}
+          command: ["python","docs/lab4_grpc_demo.py","--inventory-port","8083"]
+          ports: [{containerPort: 50051}]
+          env:
+            - {name: INVENTORY_DOCKER, value: "1"}
+          readinessProbe:
+            tcpSocket: {port: 50051}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 3
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: gateway}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: gateway}}
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels: {app: gateway}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      containers:
+        - name: gateway
+          image: inventory-local/gateway:34c800d
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 1000
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 40Mi}
+            limits: {memory: 240Mi}
+          ports: [{containerPort: 8080}]
+          readinessProbe:
+            httpGet: {port: 8080, path: /health}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {port: 8080, path: /health}
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 4
+            failureThreshold: 4
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: registration}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: registration}}
+  strategy: {type: Recreate}
+  template:
+    metadata:
+      labels: {app: registration}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      containers:
+        - name: registration
+          image: inventory-local/python:1
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 1000
+            runAsNonRoot: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 20m, memory: 40Mi}
+            limits: {memory: 160Mi}
+          command: ["python","containers/register.py"]
+          readinessProbe:
+            exec: {command: ["python", "-c", "import urllib.request; urllib.request.urlopen('http://gateway:8080/inventory/health/ready',timeout=3)"]}
+            periodSeconds: 5
+            timeoutSeconds: 4
+            failureThreshold: 3

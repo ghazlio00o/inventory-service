@@ -1,0 +1,39 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: bootstrap}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 240
+  template:
+    metadata:
+      labels: {app: bootstrap}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 35
+      restartPolicy: Never
+      containers:
+        - name: bootstrap
+          image: inventory-local/bootstrap:1
+          imagePullPolicy: Never
+          securityContext:
+            allowPrivilegeEscalation: false
+          resources:
+            requests: {cpu: 20m, memory: 40Mi}
+            limits: {memory: 512Mi}
+          env:
+            - {name: INVENTORY_DOCKER, value: "1"}
+            - {name: LAB8_DB_PORT, value: "5432"}
+            - {name: LAB8_KAFKA_PORT, value: "9092"}
+          volumeMounts:
+            - {name: owner, mountPath: /owner}
+            - {name: writer, mountPath: /roles/writer}
+            - {name: api, mountPath: /roles/api}
+            - {name: consumer, mountPath: /roles/consumer}
+            - {name: outbox, mountPath: /roles/outbox}
+      volumes:
+        - {name: owner, persistentVolumeClaim: {claimName: owner}}
+        - {name: writer, persistentVolumeClaim: {claimName: writer}}
+        - {name: api, persistentVolumeClaim: {claimName: api}}
+        - {name: consumer, persistentVolumeClaim: {claimName: consumer}}
+        - {name: outbox, persistentVolumeClaim: {claimName: outbox}}
