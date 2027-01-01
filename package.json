@@ -48,6 +48,8 @@
     "cross-spawn": "7.1.1",
     "glob": "14.0.6",
     "test-exclude": "8.0.0",
-    "minimatch": "11.0.13"
+    "minimatch": "11.0.13",
+    "mysql2": "3.27.0",
+    "js-yaml": "3.15.3"
   }
 }
